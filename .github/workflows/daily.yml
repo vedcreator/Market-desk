@@ -1,0 +1,55 @@
+name: Market desk
+
+on:
+  schedule:
+    - cron: "0 3 * * 1-5"    # 8:30 AM IST, Monday to Friday
+  workflow_dispatch:           # lets you run it by hand
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore memory from last run
+        uses: actions/cache@v4
+        with:
+          path: memory.json
+          key: memory-${{ github.run_id }}
+          restore-keys: memory-
+
+      - name: Install libraries
+        run: pip install feedparser requests yfinance
+
+      - name: Run dashboard
+        env:
+          TZ: Asia/Kolkata
+          GEMINI_SECRET: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          printf '%s' "$GEMINI_SECRET" > gemini_key.txt
+          python dashboard.py
+          mkdir -p docs
+          cp report.html docs/index.html
+          rm -f gemini_key.txt
+
+      - name: Save memory for next run
+        if: always()
+        uses: actions/cache@v4
+        with:
+          path: memory.json
+          key: memory-${{ github.run_id }}
+
+      - name: Publish report
+        run: |
+          git config user.name "market-desk-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add docs
+          git commit -m "Daily report" || echo "No changes"
+          git push
